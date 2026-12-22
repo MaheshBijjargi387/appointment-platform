@@ -1,0 +1,14 @@
+{
+  "sections": [
+    {
+      "title": "Professional details",
+      "fields": [
+        { "key": "qualification", "label": "Qualification", "type": "TEXT", "required": true },
+        { "key": "speciality", "label": "Speciality", "type": "DROPDOWN", "required": true,
+          "options": ["General physician", "Dentist", "Other"] },
+        { "key": "other_speciality", "label": "Your speciality", "type": "TEXT", "required": true,
+          "visibility": { "field": "speciality", "op": "equals", "value": "Other" } }
+      ]
+    }
+  ]
+}
