@@ -31,6 +31,17 @@ public class AuthController {
             @NotNull String confirmPassword) {
     }
 
+    record VerifyRequest(
+            @NotNull UUID userId,
+            @NotNull @Pattern(regexp = "\\d{6}") String code) {
+    }
+
+    record ResendRequest(@NotNull UUID userId) {
+    }
+
+    record LoginRequest(@NotBlank String mobile, @NotBlank String password) {
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -48,7 +59,7 @@ public class AuthController {
         user.setPasswordHash(encoder.encode(request.password()));
         users.save(user);
 
-        String code = String.format("%06d", new SecureRandom().nextInt(1_000_000));
+        String code = newCode();
         OtpChallenge otp = new OtpChallenge();
         otp.setUserId(user.getId());
         otp.setCodeHash(encoder.encode(code));
@@ -57,5 +68,68 @@ public class AuthController {
 
         log.info("DEV ONLY - OTP for {} is {}", request.mobile(), code);
         return Map.of("userId", user.getId());
+    }
+
+    @PostMapping("/verify-otp")
+    @Transactional(noRollbackFor = ResponseStatusException.class) // keeps the attempt count
+    public Map<String, String> verifyOtp(@Valid @RequestBody VerifyRequest request) {
+        ResponseStatusException invalid =
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired OTP");
+
+        OtpChallenge otp = otps.findByUserId(request.userId()).orElseThrow(() -> invalid);
+
+        if (otp.getExpiresAt().isBefore(Instant.now()) || otp.getAttempts() >= 5) {
+            throw invalid;
+        }
+        if (!encoder.matches(request.code(), otp.getCodeHash())) {
+            otp.setAttempts(otp.getAttempts() + 1);
+            throw invalid;
+        }
+
+        users.findById(request.userId()).orElseThrow(() -> invalid).setStatus("ACTIVE");
+        otps.delete(otp);
+        return Map.of("status", "ACTIVE");
+    }
+
+    @PostMapping("/resend-otp")
+    @Transactional
+    public Map<String, String> resendOtp(@Valid @RequestBody ResendRequest request) {
+        OtpChallenge otp = otps.findByUserId(request.userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nothing to resend"));
+
+        Instant now = Instant.now();
+        boolean expired = otp.getExpiresAt().isBefore(now);
+        boolean tooSoon = otp.getExpiresAt().isAfter(now.plusSeconds(240)); // sent under 60s ago
+
+        if (tooSoon || (!expired && otp.getAttempts() >= 5)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait");
+        }
+
+        String code = newCode();
+        otp.setCodeHash(encoder.encode(code));
+        otp.setExpiresAt(now.plusSeconds(300));
+        if (expired) {
+            otp.setAttempts(0);
+        }
+
+        log.info("DEV ONLY - new OTP for user {} is {}", request.userId(), code);
+        return Map.of("status", "OTP_SENT");
+    }
+
+    @PostMapping("/login")
+    public Map<String, Object> login(@Valid @RequestBody LoginRequest request) {
+        User user = users.findByMobile(request.mobile())
+                .filter(u -> encoder.matches(request.password(), u.getPasswordHash()))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Wrong mobile or password"));
+
+        if (!"ACTIVE".equals(user.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your mobile first");
+        }
+        return Map.of("userId", user.getId());
+    }
+
+    private String newCode() {
+        return String.format("%06d", new SecureRandom().nextInt(1_000_000));
     }
 }
