@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/appointments
+    username: app
+    password: localdev123
+  jpa:
+    hibernate:
+      ddl-auto: validate
