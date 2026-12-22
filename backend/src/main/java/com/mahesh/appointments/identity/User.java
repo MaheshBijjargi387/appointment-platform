@@ -1,10 +1,9 @@
 package com.mahesh.appointments.identity;
 
 import jakarta.persistence.*;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
-import java.time.Instant;
-import java.util.UUID;
 
 @Entity @Table(name = "users")
 @Getter @Setter
@@ -15,4 +14,5 @@ public class User {
     private String mobile;
     private String passwordHash;
     private String status = "PENDING_VERIFICATION";
+    private boolean platformAdmin;
 }

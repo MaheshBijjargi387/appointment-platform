@@ -39,9 +39,6 @@ public class AuthController {
     record ResendRequest(@NotNull UUID userId) {
     }
 
-    record LoginRequest(@NotBlank String mobile, @NotBlank String password) {
-    }
-
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -114,19 +111,6 @@ public class AuthController {
 
         log.info("DEV ONLY - new OTP for user {} is {}", request.userId(), code);
         return Map.of("status", "OTP_SENT");
-    }
-
-    @PostMapping("/login")
-    public Map<String, Object> login(@Valid @RequestBody LoginRequest request) {
-        User user = users.findByMobile(request.mobile())
-                .filter(u -> encoder.matches(request.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Wrong mobile or password"));
-
-        if (!"ACTIVE".equals(user.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your mobile first");
-        }
-        return Map.of("userId", user.getId());
     }
 
     private String newCode() {
