@@ -20,11 +20,12 @@ public class FormSubmissionService {
     private final JsonMapper json;
 
     public void saveRegistration(UUID businessId, UUID categoryId, Map<String, Object> answers) {
+        UUID formCategory = forms.formCategory(categoryId, FormController.Purpose.REGISTRATION);
         boolean hasForm = db.sql("""
                 SELECT count(*) FROM form_definitions d
                 JOIN form_versions v ON v.definition_id = d.id AND v.status = 'PUBLISHED'
                 WHERE d.category_id = ? AND d.purpose = 'REGISTRATION'""")
-                .param(categoryId).query(Integer.class).single() > 0;
+                .param(formCategory).query(Integer.class).single() > 0;
 
         if (!hasForm) {
             if (!answers.isEmpty()) {
@@ -33,7 +34,7 @@ public class FormSubmissionService {
             return;
         }
 
-        FormController.Form form = forms.read(categoryId, FormController.Purpose.REGISTRATION);
+        FormController.Form form = forms.read(formCategory, FormController.Purpose.REGISTRATION);
         Map<String, Object> clean = new LinkedHashMap<>();
         Set<String> known = new HashSet<>();
 
@@ -61,7 +62,7 @@ public class FormSubmissionService {
         UUID versionId = db.sql("""
                 SELECT v.id FROM form_definitions d JOIN form_versions v ON v.definition_id = d.id
                 WHERE d.category_id = ? AND d.purpose = 'REGISTRATION' AND v.version = ?""")
-                .params(categoryId, form.version()).query(UUID.class).single();
+                .params(formCategory, form.version()).query(UUID.class).single();
 
         db.sql("INSERT INTO form_submissions (version_id, business_id, answers) VALUES (?, ?, ?::jsonb)")
                 .params(versionId, businessId, json.writeValueAsString(clean))

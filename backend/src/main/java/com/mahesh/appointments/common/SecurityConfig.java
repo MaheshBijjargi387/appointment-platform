@@ -19,7 +19,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable()) // turn on before real users
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/v1/auth/register", "/v1/auth/verify-otp",
-                                "/v1/auth/resend-otp", "/v1/auth/login",
+                                "/v1/auth/resend-otp", "/v1/auth/login", "/v1/auth/login/verify",
                                 "/v1/public/**", "/error").permitAll()
                         .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

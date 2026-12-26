@@ -1,122 +1,169 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Screen = 'register' | 'otp' | 'login' | 'home'
+type Me = { fullName: string; mobile: string }
+type Business = { id: string; name: string; status: string }
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+async function api(path: string, body?: object, method = body ? 'POST' : 'GET') {
+  const res = await fetch(`/v1/auth/${path}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) throw res.status
+  const text = await res.text()
+  return text ? JSON.parse(text) : null
 }
 
-export default App
+const params = new URLSearchParams(window.location.search)
+const owner = params.get('role') === 'owner'
+const who = owner ? 'Business owner' : 'Customer'
+const category = params.get('category')
+const ownerPage = `/business?category=${encodeURIComponent(category ?? '')}`
+const firstScreen: Screen = owner && params.get('mode') !== 'login' ? 'register' : 'login'
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>(firstScreen)
+  const [me, setMe] = useState<Me | null>(null)
+  const [userId, setUserId] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loggingIn, setLoggingIn] = useState(false)
+  const [businesses, setBusinesses] = useState<Business[]>([])
+
+  useEffect(() => {
+    api('me').then(showHome).catch(() => {})
+  }, [])
+
+  async function showHome(user: Me) {
+    if (owner && category) return window.location.replace(ownerPage)
+    if (owner) {
+      const res = await fetch('/v1/businesses/mine')
+      if (res.ok) setBusinesses(await res.json())
+    }
+    setMe(user)
+    setScreen('home')
+  }
+
+  function go(next: Screen, note = '') {
+    setScreen(next)
+    setMessage(note)
+  }
+
+  async function run(action: () => Promise<void>, errors: Record<number, string>) {
+    setBusy(true)
+    setMessage('')
+    try {
+      await action()
+    } catch (status) {
+      setMessage(errors[status as number] ?? 'Something went wrong. Check that the backend is running.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+
+    if (screen === 'register') {
+      if (data.password !== data.confirmPassword) return setMessage('The passwords do not match.')
+      run(async () => {
+        const result = await api('register', data)
+        setUserId(result.userId)
+        setLoggingIn(false)
+        go('otp')
+      }, {
+        400: 'Check your name, mobile number and password.',
+        409: 'This mobile number is already registered. Log in instead.',
+      })
+    } else if (screen === 'otp') {
+      run(async () => {
+        if (loggingIn) {
+          await api('login/verify', { userId, code: data.code })
+          await showHome(await api('me'))
+        } else {
+          await api('verify-otp', { userId, code: data.code })
+          go('login', 'Mobile verified. You can log in now.')
+        }
+      }, { 400: 'That code is wrong or has expired. Try again or resend it.' })
+    } else {
+      run(async () => {
+        const result = await api('login', data)
+        setUserId(result.userId)
+        setLoggingIn(true)
+        go('otp')
+      }, {
+        401: 'Wrong mobile number or password.',
+        403: 'This mobile number is not verified yet.',
+      })
+    }
+  }
+
+  const resend = () =>
+    run(async () => {
+      await api('resend-otp', { userId })
+      setMessage('A new code was sent.')
+    }, { 429: 'Wait a minute before asking for another code.' })
+
+  const logout = () =>
+    run(async () => {
+      await api('logout', undefined, 'POST')
+      setMe(null)
+      go('login')
+    }, {})
+
+  const titles = { register: `${who} sign up`, otp: 'Verify your mobile', login: `${who} log in`, home: `Hello, ${me?.fullName}` }
+
+  return (
+    <main className="card">
+      <h1>{titles[screen]}</h1>
+      {message && <p className="message" role="status">{message}</p>}
+
+      {screen === 'home' ? (
+        <>
+          <p>Signed in with {me?.mobile}</p>
+          {owner && (
+            <>
+              <ul>
+                {businesses.map((b) => (
+                  <li key={b.id}>{b.name}: {b.status === 'PUBLISHED' ? 'published' : 'waiting for verification'}</li>
+                ))}
+              </ul>
+              <p><a href="/business">Register a business</a></p>
+            </>
+          )}
+          <p><a href="/">Back to start</a></p>
+          <button onClick={logout} disabled={busy}>Log out</button>
+        </>
+      ) : (
+        <form key={screen} onSubmit={submit}>
+          {screen === 'register' && (
+            <label>Full name<input name="fullName" required maxLength={150} autoComplete="name" /></label>
+          )}
+          {screen === 'otp' ? (
+            <label>6-digit code<input name="code" required pattern="\d{6}" inputMode="numeric" autoComplete="one-time-code" /></label>
+          ) : (
+            <>
+              <label>Mobile number<input name="mobile" required pattern="[6-9]\d{9}" inputMode="numeric" autoComplete="tel-national" /></label>
+              <label>Password<input name="password" type="password" required minLength={screen === 'register' ? 8 : undefined} maxLength={64}
+                autoComplete={screen === 'register' ? 'new-password' : 'current-password'} /></label>
+            </>
+          )}
+          {screen === 'register' && (
+            <label>Confirm password<input name="confirmPassword" type="password" required autoComplete="new-password" /></label>
+          )}
+          <button disabled={busy}>
+            {screen === 'register' ? 'Create account' : screen === 'otp' ? 'Verify' : 'Log in'}
+          </button>
+        </form>
+      )}
+
+      {screen === 'login' && <button className="link" onClick={() => go('register')}>New here? Create an account</button>}
+      {screen === 'register' && <button className="link" onClick={() => go('login')}>Have an account? Log in</button>}
+      {screen === 'otp' && <button className="link" onClick={resend} disabled={busy}>Resend code</button>}
+    </main>
+  )
+}

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import './App.css'
 import './FormPreview.css'
 
-type Value = string | boolean | string[]
+export type Value = string | boolean | string[]
 type Field = {
   key: string
   label: string
@@ -13,7 +13,7 @@ type Field = {
   validation: { maxLength?: number; min?: number; max?: number } | null
   visibility: { field: string; op: string; value: unknown } | null
 }
-type Form = { version: number; sections: { title: string; fields: Field[] }[] }
+export type Form = { version: number; sections: { title: string; fields: Field[] }[] }
 type Category = { id: string; name: string }
 
 const inputTypes: Record<string, string> = {
@@ -21,7 +21,7 @@ const inputTypes: Record<string, string> = {
 }
 
 // A field shows only if the field it depends on is visible and has the expected value
-function visibleKeys(form: Form, values: Record<string, Value>) {
+export function visibleKeys(form: Form, values: Record<string, Value>) {
   const visible = new Set<string>()
   for (const field of form.sections.flatMap((s) => s.fields)) {
     const rule = field.visibility
@@ -33,7 +33,7 @@ function visibleKeys(form: Form, values: Record<string, Value>) {
   return visible
 }
 
-function FieldInput({ field, value, onChange }: { field: Field; value: Value | undefined; onChange: (v: Value) => void }) {
+export function FieldInput({ field, value, onChange }: { field: Field; value: Value | undefined; onChange: (v: Value) => void }) {
   const text = typeof value === 'string' ? value : ''
   const common = { name: field.key, required: field.required }
   const title = field.required ? field.label : `${field.label} (optional)`

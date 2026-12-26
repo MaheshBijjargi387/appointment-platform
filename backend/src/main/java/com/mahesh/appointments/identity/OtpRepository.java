@@ -10,4 +10,6 @@ public interface OtpRepository extends JpaRepository<OtpChallenge, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<OtpChallenge> findByUserId(UUID userId);
+
+    void deleteByUserId(UUID userId);
 }

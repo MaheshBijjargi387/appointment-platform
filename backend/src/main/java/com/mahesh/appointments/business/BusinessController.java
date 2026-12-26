@@ -26,7 +26,24 @@ public class BusinessController {
             @NotNull @Pattern(regexp = "[6-9]\\d{9}") String phone,
             @NotBlank @Size(max = 300) String address,
             @NotBlank @Size(max = 100) String city,
-            @NotNull Map<String, Object> answers) {
+            @NotNull Map<String, Object> answers,
+            @NotNull @Valid Details details) {
+    }
+
+    record Details(
+            @Size(max = 100) String designation,
+            @Size(max = 200) String shortDescription,
+            @Size(max = 255) @Pattern(regexp = "https?://.+") String website,
+            @Email @Size(max = 255) String businessEmail,
+            @Min(0) @Max(80) Integer experienceYears,
+            @Size(max = 200) String languages,
+            @NotBlank @Size(max = 60) String country,
+            @NotBlank @Size(max = 100) String state,
+            @Size(max = 100) String area,
+            @NotNull @Pattern(regexp = "[1-9]\\d{5}") String pinCode,
+            @Size(max = 500) @Pattern(regexp = "https://.+") String mapsLink,
+            boolean onlineService,
+            boolean homeVisit) {
     }
 
     @PostMapping("/v1/businesses")
@@ -51,6 +68,17 @@ public class BusinessController {
                         request.description(), request.phone(), request.address(), request.city(), status)
                 .query(UUID.class).single();
 
+        Details d = request.details();
+        db.sql("""
+                UPDATE businesses SET designation = ?, short_description = ?, website = ?,
+                    business_email = ?, experience_years = ?, languages = ?, country = ?, state = ?,
+                    area = ?, pin_code = ?, maps_link = ?, online_service = ?, home_visit = ?
+                WHERE id = ?""")
+                .params(d.designation(), d.shortDescription(), d.website(), d.businessEmail(),
+                        d.experienceYears(), d.languages(), d.country(), d.state(), d.area(), d.pinCode(),
+                        d.mapsLink(), d.onlineService(), d.homeVisit(), id)
+                .update();
+
         submissions.saveRegistration(id, request.categoryId(), request.answers());
         return Map.of("id", id, "slug", slug, "status", status);
     }
@@ -65,7 +93,10 @@ public class BusinessController {
     @GetMapping("/v1/public/businesses/{slug}")
     public Map<String, Object> profile(@PathVariable String slug) {
         return db.sql("""
-                SELECT b.name, b.description, b.phone, b.address, b.city, c.name AS category
+                SELECT b.name, b.designation, b.short_description, b.description, b.website,
+                       b.business_email, b.experience_years, b.languages, b.phone, b.address, b.area,
+                       b.city, b.state, b.country, b.pin_code, b.maps_link, b.online_service,
+                       b.home_visit, c.name AS category
                 FROM businesses b JOIN categories c ON c.id = b.category_id
                 WHERE b.slug = ? AND b.status = 'PUBLISHED'""")
                 .param(slug).query().listOfRows().stream().findFirst()

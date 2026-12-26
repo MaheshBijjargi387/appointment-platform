@@ -105,6 +105,7 @@ public class FormController {
 
     @GetMapping("/v1/public/categories/{categoryId}/forms/{purpose}")
     public Form read(@PathVariable UUID categoryId, @PathVariable Purpose purpose) {
+        UUID owner = formCategory(categoryId, purpose);
         List<Row> rows = db.sql("""
                 SELECT v.version, s.id AS section_id, s.title, f.field_key, f.label, f.field_type,
                        f.required, f.options, f.validation, f.visibility
@@ -115,7 +116,7 @@ public class FormController {
                 JOIN form_fields f ON f.section_id = s.id
                 WHERE d.category_id = ? AND d.purpose = ?
                 ORDER BY s.position, f.position""")
-                .params(categoryId, purpose.name())
+                .params(owner, purpose.name())
                 .query((rs, n) -> new Row(
                         rs.getInt("version"),
                         rs.getObject("section_id", UUID.class),
@@ -140,6 +141,19 @@ public class FormController {
                     .fields().add(row.field());
         }
         return new Form(rows.getFirst().version(), List.copyOf(sections.values()));
+    }
+
+    // A subcategory without its own form uses its parent's form
+    public UUID formCategory(UUID categoryId, Purpose purpose) {
+        return db.sql("""
+                SELECT c.id FROM categories child
+                JOIN categories c ON c.id = child.id OR c.id = child.parent_id
+                JOIN form_definitions d ON d.category_id = c.id AND d.purpose = ?
+                JOIN form_versions v ON v.definition_id = d.id AND v.status = 'PUBLISHED'
+                WHERE child.id = ?
+                ORDER BY (c.id = child.id) DESC LIMIT 1""")
+                .params(purpose.name(), categoryId).query(UUID.class).optional()
+                .orElse(categoryId);
     }
 
     private void check(FormRequest request) {

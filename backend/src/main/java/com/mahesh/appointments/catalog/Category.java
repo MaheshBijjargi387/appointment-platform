@@ -13,6 +13,7 @@ public class Category {
     private UUID parentId;
     private String name;
     private String slug;
+    private String icon;
     private boolean active = true;
     private boolean requiresVerification;
 }
