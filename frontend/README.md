@@ -1,32 +1,38 @@
-# React + TypeScript + Vite
+# Appointly
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Appointly is an appointment-booking platform that connects customers with service
+providers. Customers can discover businesses, book appointments, and manage their
+upcoming visits. Business owners can publish a profile, manage services and
+availability, and handle appointments.
 
-Currently, two official plugins are available:
+## Frontend
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The frontend is built with React, TypeScript, and Vite.
 
-## React Compiler
+### Getting started
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Install [Node.js](https://nodejs.org/).
+2. From this directory, install the dependencies:
 
-## Expanding the Oxlint configuration
+   ```sh
+   npm install
+   ```
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+3. Start the development server:
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+   ```sh
+   npm run dev
+   ```
+
+The Vite development server proxies `/v1` API requests to the backend at
+`http://localhost:8080`. Start the backend before using features that require
+API access.
+
+### Available commands
+
+```sh
+npm run dev      # Start the development server
+npm run build    # Type-check and build for production
+npm run lint     # Lint the frontend
+npm run preview  # Preview the production build
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

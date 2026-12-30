@@ -3,8 +3,8 @@ spring:
     name: backend
   datasource:
     url: jdbc:postgresql://localhost:5432/appointments
-    username: app
-    password: localdev123
+    username: ${DB_USERNAME:app_runtime}
+    password: ${DB_PASSWORD:localdev123}
   jpa:
     hibernate:
       ddl-auto: validate

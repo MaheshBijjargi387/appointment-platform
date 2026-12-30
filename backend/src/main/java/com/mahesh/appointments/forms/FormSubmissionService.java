@@ -69,6 +69,69 @@ public class FormSubmissionService {
                 .update();
     }
 
+    public void saveAppointment(UUID appointmentId, UUID businessId, UUID categoryId,
+                                Map<String, Object> answers) {
+        ValidatedAnswers validated = validate(categoryId, FormController.Purpose.APPOINTMENT, answers);
+        db.sql("""
+                UPDATE appointments SET intake_version_id = ?, intake_answers = ?
+                WHERE id = ? AND business_id = ?
+                """)
+                .params(validated.versionId(), json.writeValueAsString(validated.answers()),
+                        appointmentId, businessId)
+                .update();
+    }
+
+    private record ValidatedAnswers(UUID versionId, Map<String, Object> answers) {
+    }
+
+    private ValidatedAnswers validate(UUID categoryId, FormController.Purpose purpose,
+                                      Map<String, Object> answers) {
+        UUID formCategory = forms.formCategory(categoryId, purpose);
+        boolean hasForm = db.sql("""
+                SELECT count(*) FROM form_definitions d
+                JOIN form_versions v ON v.definition_id = d.id AND v.status = 'PUBLISHED'
+                WHERE d.category_id = ? AND d.purpose = ?
+                """)
+                .params(formCategory, purpose.name()).query(Integer.class).single() > 0;
+        if (!hasForm) {
+            if (!answers.isEmpty()) {
+                bad("This category has no published form");
+            }
+            return new ValidatedAnswers(null, Map.of());
+        }
+
+        FormController.Form form = forms.read(formCategory, purpose);
+        Map<String, Object> clean = new LinkedHashMap<>();
+        Set<String> known = new HashSet<>();
+        for (FormController.Section section : form.sections()) {
+            for (FormController.Field field : section.fields()) {
+                known.add(field.key());
+                if (!visible(field, clean)) {
+                    continue;
+                }
+                Object value = answers.get(field.key());
+                if (empty(value)) {
+                    if (field.required()) {
+                        bad(field.label() + " is required");
+                    }
+                    continue;
+                }
+                check(field, value);
+                clean.put(field.key(), value);
+            }
+        }
+        if (!known.containsAll(answers.keySet())) {
+            bad("Unknown field in answers");
+        }
+
+        UUID versionId = db.sql("""
+                SELECT v.id FROM form_definitions d JOIN form_versions v ON v.definition_id = d.id
+                WHERE d.category_id = ? AND d.purpose = ? AND v.version = ?
+                """)
+                .params(formCategory, purpose.name(), form.version()).query(UUID.class).single();
+        return new ValidatedAnswers(versionId, clean);
+    }
+
     private boolean visible(FormController.Field field, Map<String, Object> clean) {
         FormController.Visibility rule = field.visibility();
         if (rule == null) {
